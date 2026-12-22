@@ -1,0 +1,34 @@
+# Caddy inside the app container. Dokku's nginx in front terminates TLS, sets HSTS
+# and passes the visitor's address in X-Forwarded-For; this serves plain HTTP on 5000.
+{
+	admin off
+	auto_https off
+	persist_config off
+	servers {
+		trusted_proxies static private_ranges
+	}
+}
+
+:5000 {
+	root * /srv/site
+	encode zstd gzip
+
+	# www.<domain> -> <domain>, whatever the domain
+	@www header_regexp www Host ^www\.(.+)$
+	redir @www https://{re.www.1}{uri} permanent
+
+	# Nothing server-side exists on these sites; refuse old WordPress entry points outright.
+	@wordpress path /wp-admin* /wp-json* *.php
+	respond @wordpress 404
+
+	header {
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		X-Frame-Options "SAMEORIGIN"
+		-Server
+	}
+	@assets path /wp-content/* /wp-includes/* /assets/*
+	header @assets Cache-Control "public, max-age=604800"
+
+	file_server
+}
